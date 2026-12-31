@@ -140,6 +140,22 @@ input:not([type=checkbox]):not([type=range]),select,textarea,.sem input,dialog i
 .haswall .row>h2.grow{flex:0 1 auto;margin-right:auto}
 .haswall .page{font-weight:500}
 .haswall .day.out{opacity:1;font-weight:400}
+.sub{color:var(--mute);margin:0}
+.counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr));gap:10px}
+.count{background:var(--card);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:12px;padding:10px 12px;text-align:left;overflow-wrap:anywhere}
+.count strong{display:block;font:800 24px/1.2 var(--head)}
+.pill{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:0 8px;margin-right:6px;border:1px solid var(--line);text-transform:uppercase}
+.pill.high{background:#9a3412;border-color:#9a3412;color:#fff}.pill.medium{background:#dda15e;border-color:#dda15e;color:#241a10}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.clock{font:800 clamp(56px,16vw,96px)/1.1 var(--head);font-variant-numeric:tabular-nums;text-align:center}
+.center{justify-content:center;text-align:center}
+.flash{width:100%;min-height:200px;font-size:22px;white-space:pre-wrap;overflow-wrap:anywhere;padding:24px}
+.bars .barrow{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr) auto;gap:10px;align-items:center;padding:5px 0}
+.track{height:12px;border-radius:99px;background:var(--line);overflow:hidden}
+.track i{display:block;height:100%;background:var(--c)}
+.goal{font-weight:700;margin:6px 0 0}
+.haswall .sub,.haswall main>.stack>.row>.meta{background:var(--card);border-radius:8px;padding:5px 10px;width:fit-content;max-width:100%}
 .note-body{min-height:336px}
 .notes{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .export{justify-content:flex-start}
@@ -195,6 +211,7 @@ const colorField=(label,value)=>`<div class="field">${label}<span class="swatche
 let items={},col=null,ready=false,view='today',subj=null,noteId=null,month=new Date(),sel=today(),showDone=false,dl=null;
 const chains={},timers={};
 let stale=false;
+let tab='overview',deck='all',study=null,logWeek=0;
 const PAPERS=['plain','ruled','squared','dotted'],INKS=[['Black','#1c1c1c'],['Forest','#283618'],['Olive','#606c38'],['Rust','#bc6c25'],['Tan','#dda15e']];
 let listOpen=true;
 try{listOpen=localStorage.getItem('planner-notelist')!=='0'}catch(e){}
@@ -261,7 +278,7 @@ function taskLi(t,d){
   const late=!rep&&!done&&t.due&&t.due<today();
   const when=rep?'Repeats '+t.repeat:t.due?`<span class="${late?'over':''}">${late?'Overdue, ':'Due '}${nice(t.due)}</span>`:'No due date';
   return `<li class="item ${done?'done':''}"><input type="checkbox" aria-label="Done" data-check="${esc(t.id)}" data-day="${day}" ${done?'checked':''} ${rep&&!occurs(t,day)?'disabled':''}>
-  <button class="main" data-edit="${esc(t.id)}"><b>${esc(t.title)}</b><span class="meta">${tag(t.subject)}${when}</span></button></li>`;
+  <button class="main" data-edit="${esc(t.id)}"><b>${esc(t.title)}</b><span class="meta"><span class="pill ${prio(t)}">${prio(t)}</span>${tag(t.subject)}${when}</span></button></li>`;
 }
 function eventLi(e,d){
   return `<li class="item"><span class="dot" style="background:${subjectColor(e.subject)};margin-top:6px"></span>
@@ -276,7 +293,9 @@ const isClass=e=>e.kind==='Class'&&e.repeat!=='none';
 const clock=t=>{if(!/^\d\d:\d\d$/.test(t||''))return '';const[h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM')};
 const timeRange=e=>clock(e.time)+(clock(e.end)?'–'+clock(e.end):'');
 const list=(arr,empty)=>arr.length?`<ul>${arr.join('')}</ul>`:`<p class="empty">${empty}</p>`;
-const sortTasks=a=>a.sort((x,y)=>(x.due||'9999').localeCompare(y.due||'9999')||x.title.localeCompare(y.title));
+const PRIORITY={high:0,medium:1,low:2};
+const prio=t=>t.priority in PRIORITY?t.priority:'medium';
+const sortTasks=a=>a.sort((x,y)=>PRIORITY[prio(x)]-PRIORITY[prio(y)]||(x.due||'9999').localeCompare(y.due||'9999')||x.title.localeCompare(y.title));
 function upcoming(days,subjectId){
   const skipClasses=!subjectId;
   const out=[];
@@ -288,10 +307,37 @@ function upcoming(days,subjectId){
   }
   return out.sort((a,b)=>(a[0]+(a[1].time||'')).localeCompare(b[0]+(b[1].time||''))).map(([d,e])=>eventLi(e,d));
 }
-const quickTask=(s,d)=>`<form class="row" data-quick="task" data-subject="${esc(s||'')}"><input class="grow" name="title" id="qt" placeholder="Add a to-do" aria-label="New to-do" required maxlength="200"><input type="date" name="due" id="qd" aria-label="Due date" value="${d||''}"><button class="pri">Add</button></form>`;
+const quickTask=(s,d)=>`<form class="row" data-quick="task" data-subject="${esc(s||'')}"><input class="grow" name="title" id="qt" placeholder="Add a to-do" aria-label="New to-do" required maxlength="200"><input type="date" name="due" id="qd" aria-label="Due date" value="${d||''}"><select name="priority" aria-label="Priority"><option value="high">High</option><option value="medium" selected>Medium</option><option value="low">Low</option></select><button class="pri">Add</button></form>`;
 
 /* views */
 const V={
+timer(){
+  const t=timer,running=!!t.end;
+  return `<div class="stack"><h2>Focus timer</h2><p class="sub">Study without distractions, then take a short break. Focus time is saved to your study log.</p>
+  <section class="panel stack"><div class="tabs center">${[[25,'focus','25 min focus'],[50,'focus','50 min focus'],[5,'break','5 min break'],[10,'break','10 min break']].map(([m,k,l])=>`<button data-preset="${m}" data-kind="${k}" aria-pressed="${t.len===m&&t.mode===k}">${l}</button>`).join('')}</div>
+  <div class="clock" id="clock">${mmss(timeLeft())}</div>
+  <div class="row center"><label>Subject <select id="tsub">${options(t.subject)}</select></label><label>Minutes <input id="tlen" type="number" min="1" max="180" value="${t.len}" style="width:80px"></label></div>
+  <div class="row center"><button class="pri" data-timer="${running?'pause':'start'}">${running?'Pause':timeLeft()<t.len*60000?'Resume':'Start'}</button>
+  ${t.mode==='focus'?'<button data-timer="finish">Finish and save</button>':''}<button data-timer="reset">Reset</button></div></section></div>`;
+},
+cards(){
+  return `<div class="stack"><h2>Flashcards</h2><p class="sub">Make question and answer cards, then test yourself.</p>
+  <div class="tabs"><button data-deck="all" aria-pressed="${deck==='all'}">All</button>${subjects().map(f=>`<button data-deck="${esc(f.id)}" aria-pressed="${deck===f.id}"><span class="dot" style="background:${color(f.color)}"></span>${esc(f.name)}</button>`).join('')}</div>
+  ${cardsBlock(sub(deck)?deck:'')}</div>`;
+},
+log(){
+  const mon=new Date();mon.setDate(mon.getDate()-(mon.getDay()+6)%7+logWeek*7);
+  const days=[...Array(7)].map((_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return iso(d)});
+  const found=all('session').filter(x=>days.includes(x.date)),by=new Map();
+  found.forEach(x=>{const k=sub(x.subject)?x.subject:'';by.set(k,(by.get(k)||0)+x.minutes)});
+  subjects().forEach(f=>{if(!by.has(f.id))by.set(f.id,0)});
+  const max=Math.max(1,...by.values()),total=found.reduce((a,x)=>a+x.minutes,0);
+  return `<div class="stack"><h2>Study log</h2><p class="sub">See how much time each subject gets.</p>
+  <div class="tabs"><button data-week="0" aria-pressed="${logWeek===0}">This week</button><button data-week="-1" aria-pressed="${logWeek===-1}">Last week</button></div>
+  <section class="panel bars"><h3>Total: ${duration(total)}</h3>${[...by].sort((a,b)=>b[1]-a[1]).map(([k,m])=>`<div class="barrow"><span>${esc(sub(k)?.name||'No subject')}</span><span class="track"><i style="width:${m/max*100}%;--c:${subjectColor(k)}"></i></span><span>${duration(m)}</span></div>`).join('')||'<p class="empty">Use the focus timer or add time below.</p>'}</section>
+  <section class="panel stack"><h3>Add time yourself</h3><form class="row" data-form="session"><select name="subject" aria-label="Subject">${options('')}</select><input type="number" name="minutes" min="1" max="600" placeholder="Minutes" aria-label="Minutes" required style="width:110px"><input type="date" name="date" aria-label="Date" value="${today()}" max="${today()}" required><button class="pri">Add</button></form>
+  ${list(found.sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made).map(x=>`<li class="item"><span class="main">${tag(x.subject)}${nice(x.date)} · ${duration(x.minutes)}</span><button class="ghost del" data-delsession="${esc(x.id)}" aria-label="Delete entry">✕</button></li>`),'No study time logged for this week.')}</section></div>`;
+},
 grades(){
   const loose=!subjects().length||gradeRows('none').length;
   const head=(name,c)=>`<h3><span class="dot" style="background:${c}"></span>${esc(name)}</h3>`;
@@ -318,14 +364,17 @@ today(){
   const t=today(),tasks=all('task');
   const now=sortTasks(tasks.filter(x=>x.repeat&&x.repeat!=='none'?occurs(x,t):(x.due&&x.due<=t&&!x.done)||x.due===t));
   return `<div class="stack"><h2>${parse(t).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</h2>
-  ${board(false)}
-  <div class="cols"><section class="panel"><h3>Today's tasks</h3>${quickTask('',t)}${list(now.map(x=>taskLi(x)),'Nothing due today. Add a to-do above.')}</section>
-  <section class="panel"><h3>Next 14 days</h3>${list(upcoming(14),'No events or deadlines yet.')}<p><button data-new="event" data-date="${t}">Add event or deadline</button></p></section></div></div>`;
+  <div class="row"><button class="pri" data-view="timer">Start focus timer</button><span class="meta">Studied today: ${duration(minutesOn(t))}</span></div>
+  ${backupNudge()}
+  <h3>Exams and deadlines</h3>${countdown()}
+  <div class="cols"><section class="panel"><h3>Today's tasks</h3>${quickTask('',t)}${list(now.map(x=>taskLi(x)),'Nothing due today.')}</section>
+  <section class="panel"><h3>Next 14 days</h3>${list(upcoming(14),'No events or deadlines yet.')}<p><button data-new="event" data-date="${t}">Add event or deadline</button></p></section></div>
+  ${board(false)}</div>`;
 },
 todo(){
   const tasks=sortTasks(all('task'));
   const open=tasks.filter(x=>!x.done),done=tasks.filter(x=>x.done);
-  return `<section class="panel stack"><h2>To-do list</h2>${quickTask('')}<button data-new="task">Add a daily or weekly task</button>
+  return `<section class="panel stack"><h2>To-do list</h2><p class="sub">High priority comes first. Tap a task to change it.</p>${quickTask('')}<button data-new="task">Add a daily or weekly task</button>
   ${list(open.map(x=>taskLi(x)),'Your list is clear.')}
   ${done.length?`<button class="ghost" data-toggle>${showDone?'Hide':'Show'} finished (${done.length})</button>${showDone?list(done.map(x=>taskLi(x))):''}`:''}</section>`;
 },
@@ -347,11 +396,17 @@ subjects(){
   const s=sub(subj);
   if(!s)return `<div class="stack"><div class="row"><h2 class="grow">Subjects</h2><button class="pri" data-new="subject">New subject folder</button></div>
   ${subjects().length?`<div class="folders">${subjects().map(s=>`<button class="folder" style="--c:${color(s.color)}" data-open="${esc(s.id)}"><b>${esc(s.name)}</b><span class="meta">${all('task').filter(t=>t.subject===s.id&&!t.done).length} to-dos · ${all('note').filter(n=>n.subject===s.id).length} notes</span></button>`).join('')}</div>`:'<p class="empty">Create a folder for each subject, such as Math or Science. Its to-dos, notes and dates live inside.</p>'}</div>`;
+  const tabs=[['overview','Overview'],['todo','To-dos'],['notes','Notes'],['cards','Flashcards'],['grades','Grades']];
+  const body={
+    overview:()=>`<section class="panel"><h3>Important info</h3><textarea id="info" rows="4" data-info="${esc(s.id)}" placeholder="Teacher, schedule, room, grading, links, reminders" maxlength="20000">${esc(s.info)}</textarea></section>
+      <section class="panel"><h3>Dates in the next year</h3>${list(upcoming(365,s.id),'No upcoming dates.')}<p><button data-new="event" data-subject="${esc(s.id)}">Add event or deadline</button></p></section>`,
+    todo:()=>`<section class="panel">${quickTask(s.id)}${list(sortTasks(all('task').filter(t=>t.subject===s.id)).map(t=>taskLi(t)),'No to-dos for this subject.')}</section>`,
+    notes:()=>notesBlock(s.id),
+    cards:()=>cardsBlock(s.id),
+    grades:()=>gradeBlock(s.id)};
   return `<div class="stack"><div class="row"><button data-open="">‹ All subjects</button><h2 class="grow"><span class="dot" style="background:${color(s.color)}"></span>${esc(s.name)}</h2><button data-edit="${esc(s.id)}">Edit folder</button></div>
-  <section class="panel"><h3>Important info</h3><textarea id="info" rows="4" data-info="${esc(s.id)}" placeholder="Teacher, schedule, room, grading, links, reminders" maxlength="20000">${esc(s.info)}</textarea></section>
-  <div class="cols"><section class="panel"><h3>To-dos</h3>${quickTask(s.id)}${list(sortTasks(all('task').filter(t=>t.subject===s.id)).map(t=>taskLi(t)),'No to-dos for this subject.')}</section>
-  <section class="panel"><h3>Dates in the next year</h3>${list(upcoming(365,s.id),'No upcoming dates.')}<p><button data-new="event" data-subject="${esc(s.id)}">Add event or deadline</button></p></section></div>
-  <h3>Grades</h3>${gradeBlock(s.id)}<h3>Notes</h3>${notesBlock(s.id)}</div>`;
+  <div class="tabs">${tabs.map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>
+  ${(body[tab]||body.overview)()}</div>`;
 }};
 function notesBlock(sid){
   const notes=all('note').filter(n=>!sid||n.subject===sid).sort((a,b)=>b.updated-a.updated);
@@ -649,7 +704,10 @@ function tallyHtml(sid){
   const line=(label,a)=>{const t=a.reduce((x,y)=>x+y,0);return `<tr><td>${label}</td><td>${a.length}</td><td>${two(t)}</td><td>${two(t/a.length)}</td></tr>`};
   const rows=[...groups].map(([k,a])=>line(k?`<span class="dot" style="background:${subjectColor(k)}"></span>${esc(sub(k).name)}`:'No subject',a));
   if(groups.size>1)rows.push(line('All subjects',[...groups.values()].flat()));
-  return `<table class="tally"><tr><th>Subject</th><th>Graded</th><th>Total</th><th>Average</th></tr>${rows.join('')}</table>`;
+  let goal='';
+  const target=sid&&sub(sid)?num(sub(sid).target):null,mine=groups.get(sid);
+  if(target!==null&&mine){const avg=mine.reduce((x,y)=>x+y,0)/mine.length,gap=target-avg;goal=`<p class="goal">${gap<=0?'✓ Target reached ('+two(target)+')':two(gap)+' below your target of '+two(target)}</p>`}
+  return `<table class="tally"><tr><th>Subject</th><th>Graded</th><th>Total</th><th>Average</th></tr>${rows.join('')}</table>${goal}`;
 }
 function gradeBlock(sid){
   const {names,cols}=gradeCols(),rows=gradeRows(sid);
@@ -661,7 +719,7 @@ function gradeBlock(sid){
   <td class="x"><button class="ghost del" data-delrow="${esc(r.id)}" aria-label="Delete row">✕</button></td></tr>`).join('');
   return `<section class="panel stack"><div class="row"><button class="pri" data-addrow="${esc(sid)}">Add row</button><button data-addcol>Add column</button></div>
   <div class="scroll"><table class="grades"><thead><tr>${th('subject')}${th('activity')}${th('grade')}${cols.map(c=>th(c.id,c)).join('')}<th aria-label="Delete"></th></tr></thead><tbody>${body}</tbody></table></div>
-  ${rows.length?'':'<p class="empty">No grades yet. Tap Add row.</p>'}<h3>Tally</h3><div data-tally="${esc(sid)}">${tallyHtml(sid)}</div></section>`;
+  ${rows.length?'':'<p class="empty">No grades yet. Tap Add row.</p>'}${sub(sid)?`<label class="row">Target grade <input type="number" step="any" inputmode="decimal" data-target="${esc(sid)}" value="${esc(sub(sid).target)}" placeholder="e.g. 90" style="width:100px"></label>`:''}<h3>Tally</h3><div data-tally="${esc(sid)}">${tallyHtml(sid)}</div></section>`;
 }
 $('#main').addEventListener('input',e=>{
   const el=e.target,d=el.dataset;
@@ -672,6 +730,10 @@ $('#main').addEventListener('input',e=>{
     document.querySelectorAll(`[data-colname="${CSS.escape(d.colname)}"]`).forEach(x=>{if(x!==el)x.value=el.value});
     saveCols(c,true);return;
   }
+  if(d.target&&items[d.target]){
+    put({...items[d.target],target:el.value},true);
+    document.querySelectorAll('[data-tally]').forEach(t=>t.innerHTML=tallyHtml(t.dataset.tally));return;
+  }
   const r=d.g&&items[d.g];if(!r)return;
   const next=d.field.startsWith('x:')?{...r,extra:{...r.extra,[d.field.slice(2)]:el.value}}:{...r,[d.field]:el.value};
   put(next,d.field!=='subject');
@@ -680,6 +742,67 @@ $('#main').addEventListener('input',e=>{
   document.querySelectorAll('[data-tally]').forEach(t=>t.innerHTML=tallyHtml(t.dataset.tally));
 });
 
+/* countdown, study time and backup reminder */
+const duration=m=>m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'');
+const minutesOn=d=>all('session').filter(x=>x.date===d).reduce((a,x)=>a+x.minutes,0);
+const daysUntil=k=>Math.round((parse(k)-parse(today()))/864e5);
+function countdown(){
+  const next=all('event').filter(e=>['Exam','Deadline'].includes(e.kind)&&e.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4);
+  if(!next.length)return `<p class="empty">No exams or deadlines coming up.</p>`;
+  return `<div class="counts">${next.map(e=>{const n=daysUntil(e.date);return `<button class="count" style="--c:${subjectColor(e.subject)}" data-edit="${esc(e.id)}"><strong>${n===0?'Today':n===1?'Tomorrow':n+' days'}</strong><b>${esc(e.title)}</b><span class="meta">${esc(e.kind)} · ${nice(e.date)}${sub(e.subject)?' · '+esc(sub(e.subject).name):''}</span></button>`}).join('')}</div>`;
+}
+function backupNudge(){
+  if(col)return '';
+  let last=0;try{last=+localStorage.getItem('planner-backup')||0}catch(e){}
+  if(Object.keys(items).length<5||Date.now()-last<7*864e5)return '';
+  return `<div class="panel row"><span class="grow">Your entries are saved only on this device. Back them up once a week.</span><button data-backup>Back up now</button></div>`;
+}
+
+/* focus timer: kept on this device so it keeps counting while you use other sections */
+let timer={mode:'focus',len:25,left:25*60000,end:0,subject:''};
+try{const t=JSON.parse(localStorage.getItem('planner-timer'));if(t&&t.len>0)timer=t}catch(e){}
+const saveTimer=()=>{try{localStorage.setItem('planner-timer',JSON.stringify(timer))}catch(e){}};
+const timeLeft=()=>timer.end?Math.max(0,timer.end-Date.now()):timer.left;
+const mmss=ms=>{const t=Math.ceil(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+function setTimer(len,mode){timer={...timer,len,mode,left:len*60000,end:0};saveTimer()}
+function logStudy(subject,minutes,date){const id=uid();put({id,type:'session',title:'',subject,minutes,date,made:Date.now()})}
+function beep(){
+  try{const a=beep.ctx;if(!a)return;[0,.35,.7].forEach(d=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(a.destination);o.start(a.currentTime+d);o.stop(a.currentTime+d+.2)})}catch(e){}
+}
+function finishTimer(){
+  const mins=Math.round((timer.len*60000-timeLeft())/60000),focus=timer.mode==='focus';
+  if(focus&&mins>0)logStudy(timer.subject,mins,today());
+  setTimer(timer.len,timer.mode);
+  say(focus?(mins>0?'Saved '+duration(mins)+' of study time':'Less than a minute, so nothing was saved'):'Break is over');
+}
+setInterval(()=>{
+  if(ready&&timer.end){
+    if(!timeLeft()){timer.left=0;timer.end=0;finishTimer();beep();render()}
+    const c=$('#clock');if(c)c.textContent=mmss(timeLeft());
+  }
+},500);
+
+/* flashcards */
+function cardsBlock(sid){
+  const cards=all('card').filter(c=>!sid||c.subject===sid).sort((a,b)=>a.made-b.made);
+  if(study){
+    const c=items[study.ids[study.i]];
+    if(!c)return `<section class="panel stack center"><h3>Round finished</h3><p>You marked ${study.hard} of ${study.ids.length} as hard.</p><div class="row center">${study.hard?'<button class="pri" data-study="hard">Review hard cards</button>':''}<button data-study="stop">Done</button></div></section>`;
+    return `<section class="panel stack"><p class="meta">Card ${study.i+1} of ${study.ids.length} · ${study.flipped?'Answer':'Question'}</p>
+    <button class="flash" data-flip>${esc(study.flipped?c.back:c.front)}</button>
+    <div class="row center">${study.flipped?'<button data-mark="hard">Hard, show me again</button><button class="pri" data-mark="ok">Got it</button>':'<button class="pri" data-flip>Show answer</button>'}<button class="ghost" data-study="stop">Stop</button></div></section>`;
+  }
+  const hard=cards.filter(c=>c.hard).length;
+  return `<section class="panel stack"><div class="row">${cards.length?`<button class="pri" data-study="all" data-sid="${esc(sid)}">Study ${cards.length} card${cards.length>1?'s':''}</button>`:''}${hard?`<button data-study="hard" data-sid="${esc(sid)}">Study ${hard} hard</button>`:''}</div>
+  <form class="stack" data-form="card"><textarea name="front" rows="2" placeholder="Question or term" aria-label="Question" required maxlength="1000"></textarea><textarea name="back" rows="2" placeholder="Answer" aria-label="Answer" required maxlength="2000"></textarea>
+  <div class="row">${sid?`<input type="hidden" name="subject" value="${esc(sid)}">`:`<select name="subject" aria-label="Subject">${options('')}</select>`}<button class="pri">Add card</button></div></form>
+  ${list(cards.map(c=>`<li class="item"><button class="main" data-edit="${esc(c.id)}"><b>${esc(c.front)}</b><span class="meta">${tag(c.subject)}${c.hard?'Hard · ':''}${esc(c.back)}</span></button></li>`),'No cards yet.')}</section>`;
+}
+function startStudy(sid,onlyHard){
+  const ids=all('card').filter(c=>(!sid||c.subject===sid)&&(!onlyHard||c.hard)).map(c=>c.id).sort(()=>Math.random()-.5);
+  if(ids.length)study={ids,i:0,flipped:false,hard:0,sid};
+}
+
 const options=v=>`<option value="">No subject</option>`+subjects().map(s=>`<option value="${esc(s.id)}" ${s.id===v?'selected':''}>${esc(s.name)}</option>`).join('');
 
 const typing=()=>{const a=document.activeElement;return a&&$('#main').contains(a)&&a.matches('textarea,input:not([type=checkbox]),select')};
@@ -687,8 +810,11 @@ const noteFocused=()=>!!stroke||['nt','nb','ns'].includes(document.activeElement
 function render(force){
   const link=(attr,label,on)=>`<button ${attr} ${on?'aria-current="page"':''}>${label}</button>`;
   const folders=subjects();
-  $('#nav').innerHTML=[['today','Dashboard'],['schedule','Schedule'],['calendar','Calendar'],['todo','To-do'],['notes','Notes'],['subjects','Subjects'],['grades','Grades'],['look','Appearance']].map(([k,l])=>link(`data-view="${k}"`,l,k===view&&!(k==='subjects'&&sub(subj)))).join('')+
-    (folders.length?'<div class="label">My folders</div>'+folders.map(f=>link(`data-go="${esc(f.id)}"`,`<span class="dot" style="background:${color(f.color)}"></span>${esc(f.name)}`,view==='subjects'&&subj===f.id)).join(''):'');
+  const groups=[['',[['today','Dashboard']]],['Plan',[['schedule','Schedule'],['calendar','Calendar'],['todo','To-do']]],
+    ['Study',[['timer','Focus timer'],['cards','Flashcards'],['notes','Notes'],['subjects','Subjects']]],['Progress',[['grades','Grades'],['log','Study log']]]];
+  $('#nav').innerHTML=groups.map(([head,links])=>(head?`<div class="label">${head}</div>`:'')+links.map(([k,l])=>link(`data-view="${k}"`,l,k===view&&!(k==='subjects'&&sub(subj)))).join('')).join('')+
+    (folders.length?'<div class="label">My folders</div>'+folders.map(f=>link(`data-go="${esc(f.id)}"`,`<span class="dot" style="background:${color(f.color)}"></span>${esc(f.name)}`,view==='subjects'&&subj===f.id)).join(''):'')+
+    '<div class="label">Settings</div>'+link('data-view="look"','Appearance',view==='look');
   if(!ready){$('#main').innerHTML='<p class="empty">Your tasks, notes and subjects will appear here.</p>';return}
   if(!force&&(stroke||typing())){stale=true;return}
   stale=false;
@@ -704,10 +830,13 @@ function edit(it,slot){
   const isNew=!items[it.id],f=(l,h)=>`<label>${l}${h}</label>`,opt=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('');
   let body;
   if(it.type==='subject')body=f('Subject name',`<input name="name" required maxlength="80" value="${esc(it.name)}">`)+colorField('Folder colour',color(it.color));
-  else{
+  else if(it.type==='card'){
+    body=f('Question',`<textarea name="front" rows="3" required maxlength="1000">${esc(it.front)}</textarea>`)+f('Answer',`<textarea name="back" rows="3" required maxlength="2000">${esc(it.back)}</textarea>`)+f('Subject',`<select name="subject">${options(it.subject)}</select>`);
+  }else{
     const dk=it.type==='task'?'due':'date';
     body=f(slot?'Class name (optional if you pick a subject)':'Title',`<input name="title" ${slot?'':'required'} maxlength="200" value="${esc(it.title)}">`)+
     f('Subject',`<select name="subject">${options(it.subject)}</select>`)+
+    (it.type==='task'?f('Priority',`<select name="priority">${opt(['high','medium','low'],prio(it))}</select>`):'')+
     (it.type==='event'?f('Type',`<select name="kind">${opt(['Event','Deadline','Exam','Study session'].concat(slot||it.kind==='Class'?['Class']:[]),it.kind)}</select>`):'')+
     (!slot?f(it.type==='task'?'Due or start date':'Date',`<input type="date" name="${dk}" value="${esc(it[dk])}" ${it.type==='event'?'required':''}>`):
       it.repeat==='daily'?'':f('Day',`<select name="weekday">${WEEKDAYS.map((w,i)=>`<option value="${i}" ${weekdayOf(it.date)===i?'selected':''}>${w}</option>`).join('')}</select>`))+
@@ -746,18 +875,33 @@ function edit(it,slot){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!ready||dlg.contains(b))return;
   const d=b.dataset;
-  if(d.view){view=d.view;subj=null;noteId=null;closeDrawer()}
-  else if(d.go){view='subjects';subj=d.go;noteId=null;closeDrawer()}
-  else if('open'in d){subj=d.open||null;noteId=null}
+  if(d.view){view=d.view;subj=null;noteId=null;study=null;closeDrawer()}
+  else if(d.go){view='subjects';subj=d.go;tab='overview';noteId=null;study=null;closeDrawer()}
+  else if('open'in d){subj=d.open||null;tab='overview';noteId=null;study=null}
+  else if(d.tab){tab=d.tab;noteId=null;study=null}
+  else if(d.deck){deck=d.deck;study=null}
+  else if(d.preset)setTimer(+d.preset,d.kind);
+  else if(d.timer){
+    if(d.timer==='start'){try{beep.ctx=beep.ctx||new AudioContext();beep.ctx.resume()}catch(err){}if(!timer.left)timer.left=timer.len*60000;timer.end=Date.now()+timer.left;saveTimer()}
+    else if(d.timer==='pause'){timer.left=timeLeft();timer.end=0;saveTimer()}
+    else if(d.timer==='finish')finishTimer();
+    else setTimer(timer.len,timer.mode);
+  }
+  else if(d.study){if(d.study==='stop')study=null;else startStudy(d.sid??study?.sid??'',d.study==='hard')}
+  else if('flip'in d){if(study)study.flipped=!study.flipped}
+  else if(d.mark){const c=items[study?.ids[study.i]];if(c){put({...c,hard:d.mark==='hard'});if(d.mark==='hard')study.hard++;study.i++;study.flipped=false}}
+  else if(d.delsession){if(!d.sure){b.dataset.sure=1;b.textContent='Delete?';return}drop(d.delsession)}
+  else if('backup'in d){$('#backup').click();return}
   else if(d.new){
     const base={id:uid(),type:d.new,subject:d.subject||'',repeat:'none',title:'',details:''};
     if(d.new==='subject')return edit({id:base.id,type:'subject',name:'',color:COLORS[subjects().length%8],info:''});
-    if(d.new==='task')return edit({...base,due:d.date||'',done:false,doneDates:[]});
+    if(d.new==='task')return edit({...base,due:d.date||'',priority:'medium',done:false,doneDates:[]});
     return edit({...base,date:d.date||today(),time:'',end:'',kind:d.kind||'Event',repeat:d.kind==='Class'?'weekly':'none'});
   }
   else if(d.edit){if(items[d.edit])edit(items[d.edit]);return}
   else if('toggle'in d)showDone=!showDone;
   else if(d.dayPick)sel=d.dayPick;
+  else if(d.week)logWeek=+d.week;
   else if(d.themePick){const t=THEMES[+d.themePick];setLook({bg:t[1]||'',side:t[2]||'',accent:t[3]||''})}
   else if('noimage'in d)setLook({image:''});
   else if('addrow'in d){const id=uid();put({id,type:'grade',title:'',subject:d.addrow==='none'?'':d.addrow,activity:'',grade:'',extra:{},made:Date.now()});render(true);document.querySelector(`[data-g="${id}"][data-field="activity"]`)?.focus();return}
@@ -789,9 +933,16 @@ document.addEventListener('click',e=>{
   render(true);
 });
 document.addEventListener('submit',e=>{
-  const f=e.target;if(!f.dataset.quick)return;e.preventDefault();
+  const f=e.target;
+  if(f.dataset.form){
+    e.preventDefault();if(!ready)return;const v=Object.fromEntries(new FormData(f));
+    if(f.dataset.form==='card'){if(!v.front.trim()||!v.back.trim())return;put({id:uid(),type:'card',title:'',subject:v.subject,front:v.front.trim(),back:v.back.trim(),hard:false,made:Date.now()});render(true);document.querySelector('[name=front]')?.focus()}
+    else if(+v.minutes>0){logStudy(v.subject,Math.round(+v.minutes),v.date);render(true)}
+    return;
+  }
+  if(!f.dataset.quick)return;e.preventDefault();
   const title=f.elements.namedItem('title').value.trim();if(!title||!ready)return;
-  put({id:uid(),type:'task',title,subject:f.dataset.subject,due:f.elements.due.value,repeat:'none',done:false,doneDates:[],details:''});
+  put({id:uid(),type:'task',title,subject:f.dataset.subject,due:f.elements.due.value,priority:f.elements.priority.value,repeat:'none',done:false,doneDates:[],details:''});
   render(true);$('#qt')?.focus();
 });
 $('#main').addEventListener('change',e=>{
@@ -805,6 +956,8 @@ $('#main').addEventListener('input',e=>{
   if(el.dataset.info&&items[el.dataset.info])put({...items[el.dataset.info],info:el.value},true);
   if(el.dataset.meta){put({semester:'',course:'',...items.schedulemeta,id:'schedulemeta',type:'meta',title:'',[el.dataset.meta]:el.value},true);return}
   if(el.dataset.look){setLook({[el.dataset.look]:el.value},true);applyLook();return}
+  if(el.id==='tsub'){timer.subject=el.value;saveTimer();return}
+  if(el.id==='tlen'){const m=Math.round(+el.value);if(m>=1&&m<=180){setTimer(m,timer.mode);$('#clock').textContent=mmss(timeLeft())}return}
   if(el.id==='size'){size=Number(el.value);return}
   if(['nt','nb','ns','np'].includes(el.id)&&items[noteId]){
     const n=items[noteId];
@@ -818,13 +971,13 @@ $('#main').addEventListener('input',e=>{
 $('#backup').onclick=async()=>{
   const data=JSON.stringify(Object.values(items),null,1),filename='study-planner-backup-'+today()+'.json';
   if(!dl){say('Downloads are not available in this view.');return}
-  try{await dl.save({filename,data});say('Backup downloaded')}catch(e){say('Backup was not downloaded.')}
+  try{await dl.save({filename,data});try{localStorage.setItem('planner-backup',Date.now())}catch(e){}say('Backup downloaded');render()}catch(e){say('Backup was not downloaded.')}
 };
 $('#restore').onclick=()=>ready&&$('#file').click();
 $('#file').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
-    const arr=JSON.parse(await f.text()).filter(x=>x&&/^[a-z0-9]+$/.test(x.id)&&['subject','task','note','event','meta','grade'].includes(x.type)&&typeof(x.type==='subject'?x.name:x.title)==='string');
+    const arr=JSON.parse(await f.text()).filter(x=>x&&/^[a-z0-9]+$/.test(x.id)&&['subject','task','note','event','meta','grade','card','session'].includes(x.type)&&typeof(x.type==='subject'?x.name:x.title)==='string');
     arr.forEach(x=>put(x));render(true);say('Restored '+arr.length+' items');
   }catch(err){say('That file is not a planner backup.')}
 };
