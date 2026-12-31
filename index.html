@@ -110,6 +110,29 @@ input:not([type=checkbox]):not([type=range]),select,textarea,.sem input,dialog i
 .swatches{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .swatches .swatch{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;background:var(--c)}
 .swatches input[type=color]{width:48px;height:34px;padding:2px}
+.grades{border-collapse:collapse;width:100%;min-width:480px}
+.grades th,.grades td{border:1px solid var(--line);padding:4px;text-align:left;vertical-align:middle}
+.grades th{background:var(--bg)}
+.grades th .head{display:flex;align-items:center;gap:2px}
+.grades input,.grades select{width:100%;border-color:transparent;background:transparent;padding:6px}
+.grades th input{font-weight:700;min-width:90px}
+.grades td.x{width:44px;text-align:center}
+.grades .g{min-width:80px}
+.tally{width:100%;border-collapse:collapse}
+.tally th,.tally td{border-bottom:1px solid var(--line);padding:6px;text-align:left;font-variant-numeric:tabular-nums}
+.tally tr:last-child{font-weight:700}
+.gradewrap{container-type:inline-size}
+.gradegrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+@container (min-width:640px){.gradegrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gradecard{display:flex;flex-direction:column;gap:8px;min-width:0}
+.gradegrid .grades{min-width:340px}
+.gradegrid .grades th,.gradegrid .grades td{padding:2px}
+.gradegrid .grades input,.gradegrid .grades select{min-width:0;padding:6px 3px;font-size:13px}
+.gradegrid .grades select{width:96px}
+.gradegrid .grades .g{min-width:64px;width:64px}
+.gradegrid .grades td.x{width:30px}
+.gradegrid .grades td.x button{padding:4px}
+.gradegrid .panel{padding:10px}
 .note-body{min-height:336px}
 .notes{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .export{justify-content:flex-start}
@@ -262,6 +285,15 @@ const quickTask=(s,d)=>`<form class="row" data-quick="task" data-subject="${esc(
 
 /* views */
 const V={
+grades(){
+  const loose=!subjects().length||gradeRows('none').length;
+  const head=(name,c)=>`<h3><span class="dot" style="background:${c}"></span>${esc(name)}</h3>`;
+  return `<div class="stack"><h2>Grade tracker</h2>
+  ${subjects().length?'':'<p class="empty">Create a subject folder and it will get its own grade section here.</p>'}
+  <div class="gradewrap"><div class="gradegrid">${subjects().map(f=>`<div class="gradecard">${head(f.name,color(f.color))}${gradeBlock(f.id)}</div>`).join('')}
+  ${loose?`<div class="gradecard">${head('No subject',NONE)}${gradeBlock('none')}</div>`:''}</div></div>
+  ${subjects().length?`<section class="panel"><h3>Overall tally</h3><div data-tally="">${tallyHtml('')}</div></section>`:''}</div>`;
+},
 look(){
   const a=look(),base={bg:'#fefae0',side:'#283618',accent:'#606c38'};
   const pick=(k,l)=>`<label><input type="color" data-look="${k}" value="${a[k]||base[k]}">${l}</label>`;
@@ -312,7 +344,7 @@ subjects(){
   <section class="panel"><h3>Important info</h3><textarea id="info" rows="4" data-info="${esc(s.id)}" placeholder="Teacher, schedule, room, grading, links, reminders" maxlength="20000">${esc(s.info)}</textarea></section>
   <div class="cols"><section class="panel"><h3>To-dos</h3>${quickTask(s.id)}${list(sortTasks(all('task').filter(t=>t.subject===s.id)).map(t=>taskLi(t)),'No to-dos for this subject.')}</section>
   <section class="panel"><h3>Dates in the next year</h3>${list(upcoming(365,s.id),'No upcoming dates.')}<p><button data-new="event" data-subject="${esc(s.id)}">Add event or deadline</button></p></section></div>
-  <h3>Notes</h3>${notesBlock(s.id)}</div>`;
+  <h3>Grades</h3>${gradeBlock(s.id)}<h3>Notes</h3>${notesBlock(s.id)}</div>`;
 }};
 function notesBlock(sid){
   const notes=all('note').filter(n=>!sid||n.subject===sid).sort((a,b)=>b.updated-a.updated);
@@ -596,6 +628,50 @@ async function addImage(file){
 }
 $('#main').addEventListener('change',e=>{if(e.target.id==='bgfile'&&e.target.files[0])addImage(e.target.files[0])});
 
+/* grade tracker: Subject, Activity and Grade are fixed; other columns are the user's own */
+const gradeCols=()=>{const m=items.gradecols||{};return {names:{subject:'Subject',activity:'Activity / task',grade:'Grade',...m.names},cols:Array.isArray(m.cols)?m.cols:[]}};
+const saveCols=(c,later)=>put({id:'gradecols',type:'meta',title:'',names:c.names,cols:c.cols},later);
+const gradeRows=sid=>all('grade').filter(r=>!sid||(sid==='none'?!sub(r.subject):r.subject===sid)).sort((a,b)=>(a.made||0)-(b.made||0));
+const num=v=>String(v??'').trim()!==''&&Number.isFinite(+v)?+v:null;
+const two=n=>String(Math.round(n*100)/100);
+function tallyHtml(sid){
+  const groups=new Map();
+  gradeRows(sid).forEach(r=>{const g=num(r.grade);if(g===null)return;const k=sub(r.subject)?r.subject:'';groups.set(k,[...(groups.get(k)||[]),g])});
+  if(!groups.size)return '<p class="empty">Enter a grade to see the tally.</p>';
+  const line=(label,a)=>{const t=a.reduce((x,y)=>x+y,0);return `<tr><td>${label}</td><td>${a.length}</td><td>${two(t)}</td><td>${two(t/a.length)}</td></tr>`};
+  const rows=[...groups].map(([k,a])=>line(k?`<span class="dot" style="background:${subjectColor(k)}"></span>${esc(sub(k).name)}`:'No subject',a));
+  if(groups.size>1)rows.push(line('All subjects',[...groups.values()].flat()));
+  return `<table class="tally"><tr><th>Subject</th><th>Graded</th><th>Total</th><th>Average</th></tr>${rows.join('')}</table>`;
+}
+function gradeBlock(sid){
+  const {names,cols}=gradeCols(),rows=gradeRows(sid);
+  const th=(key,custom)=>`<th><span class="head"><input data-colname="${esc(key)}" aria-label="Column name" maxlength="30" value="${esc(custom?custom.name:names[key])}">${custom?`<button class="ghost del" data-delcol="${esc(key)}" aria-label="Delete column">✕</button>`:''}</span></th>`;
+  const cell=(r,field,label,value,extra='')=>`<input data-g="${esc(r.id)}" data-field="${esc(field)}" aria-label="${esc(label)}" value="${esc(value)}" maxlength="120" ${extra}>`;
+  const body=rows.map(r=>`<tr><td><select data-g="${esc(r.id)}" data-field="subject" aria-label="Subject" style="border-left:5px solid ${subjectColor(r.subject)}">${options(r.subject)}</select></td>
+  <td>${cell(r,'activity',names.activity,r.activity)}</td><td class="g">${cell(r,'grade',names.grade,r.grade,'type="number" step="any" inputmode="decimal"')}</td>
+  ${cols.map(c=>`<td>${cell(r,'x:'+c.id,c.name,r.extra?.[c.id])}</td>`).join('')}
+  <td class="x"><button class="ghost del" data-delrow="${esc(r.id)}" aria-label="Delete row">✕</button></td></tr>`).join('');
+  return `<section class="panel stack"><div class="row"><button class="pri" data-addrow="${esc(sid)}">Add row</button><button data-addcol>Add column</button></div>
+  <div class="scroll"><table class="grades"><thead><tr>${th('subject')}${th('activity')}${th('grade')}${cols.map(c=>th(c.id,c)).join('')}<th aria-label="Delete"></th></tr></thead><tbody>${body}</tbody></table></div>
+  ${rows.length?'':'<p class="empty">No grades yet. Tap Add row.</p>'}<h3>Tally</h3><div data-tally="${esc(sid)}">${tallyHtml(sid)}</div></section>`;
+}
+$('#main').addEventListener('input',e=>{
+  const el=e.target,d=el.dataset;
+  if(d.colname){
+    const c=gradeCols();
+    if(['subject','activity','grade'].includes(d.colname))c.names={...c.names,[d.colname]:el.value};
+    else c.cols=c.cols.map(x=>x.id===d.colname?{...x,name:el.value}:x);
+    document.querySelectorAll(`[data-colname="${CSS.escape(d.colname)}"]`).forEach(x=>{if(x!==el)x.value=el.value});
+    saveCols(c,true);return;
+  }
+  const r=d.g&&items[d.g];if(!r)return;
+  const next=d.field.startsWith('x:')?{...r,extra:{...r.extra,[d.field.slice(2)]:el.value}}:{...r,[d.field]:el.value};
+  put(next,d.field!=='subject');
+  /* a new subject moves the row to that subject's section */
+  if(d.field==='subject'){render(true);return}
+  document.querySelectorAll('[data-tally]').forEach(t=>t.innerHTML=tallyHtml(t.dataset.tally));
+});
+
 const options=v=>`<option value="">No subject</option>`+subjects().map(s=>`<option value="${esc(s.id)}" ${s.id===v?'selected':''}>${esc(s.name)}</option>`).join('');
 
 const typing=()=>{const a=document.activeElement;return a&&$('#main').contains(a)&&a.matches('textarea,input:not([type=checkbox]),select')};
@@ -603,7 +679,7 @@ const noteFocused=()=>!!stroke||['nt','nb','ns'].includes(document.activeElement
 function render(force){
   const link=(attr,label,on)=>`<button ${attr} ${on?'aria-current="page"':''}>${label}</button>`;
   const folders=subjects();
-  $('#nav').innerHTML=[['today','Dashboard'],['schedule','Schedule'],['calendar','Calendar'],['todo','To-do'],['notes','Notes'],['subjects','Subjects'],['look','Appearance']].map(([k,l])=>link(`data-view="${k}"`,l,k===view&&!(k==='subjects'&&sub(subj)))).join('')+
+  $('#nav').innerHTML=[['today','Dashboard'],['schedule','Schedule'],['calendar','Calendar'],['todo','To-do'],['notes','Notes'],['subjects','Subjects'],['grades','Grades'],['look','Appearance']].map(([k,l])=>link(`data-view="${k}"`,l,k===view&&!(k==='subjects'&&sub(subj)))).join('')+
     (folders.length?'<div class="label">My folders</div>'+folders.map(f=>link(`data-go="${esc(f.id)}"`,`<span class="dot" style="background:${color(f.color)}"></span>${esc(f.name)}`,view==='subjects'&&subj===f.id)).join(''):'');
   if(!ready){$('#main').innerHTML='<p class="empty">Your tasks, notes and subjects will appear here.</p>';return}
   if(!force&&(stroke||typing())){stale=true;return}
@@ -676,6 +752,13 @@ document.addEventListener('click',e=>{
   else if(d.dayPick)sel=d.dayPick;
   else if(d.themePick){const t=THEMES[+d.themePick];setLook({bg:t[1]||'',side:t[2]||'',accent:t[3]||''})}
   else if('noimage'in d)setLook({image:''});
+  else if('addrow'in d){const id=uid();put({id,type:'grade',title:'',subject:d.addrow==='none'?'':d.addrow,activity:'',grade:'',extra:{},made:Date.now()});render(true);document.querySelector(`[data-g="${id}"][data-field="activity"]`)?.focus();return}
+  else if('addcol'in d){const c=gradeCols(),id=uid();c.cols=[...c.cols,{id,name:'New column'}];saveCols(c);render(true);document.querySelector(`[data-colname="${id}"]`)?.select();return}
+  else if(d.delrow||d.delcol){
+    if(!d.sure){b.dataset.sure=1;b.textContent='Delete?';return}
+    if(d.delrow)drop(d.delrow);
+    else{const c=gradeCols();c.cols=c.cols.filter(x=>x.id!==d.delcol);saveCols(c);all('grade').forEach(r=>{if(r.extra&&d.delcol in r.extra){const extra={...r.extra};delete extra[d.delcol];put({...r,extra})}})}
+  }
   else if('poster'in d){savePoster();return}
   else if('slot'in d)return edit({id:uid(),type:'event',subject:'',title:'',details:'',kind:'Class',repeat:'weekly',date:onWeekday(today(),Number(d.slot)),time:'',end:'',room:''},true);
   else if(d.slotEdit){if(items[d.slotEdit])edit(items[d.slotEdit],true);return}
@@ -733,7 +816,7 @@ $('#restore').onclick=()=>ready&&$('#file').click();
 $('#file').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
-    const arr=JSON.parse(await f.text()).filter(x=>x&&/^[a-z0-9]+$/.test(x.id)&&['subject','task','note','event','meta'].includes(x.type)&&typeof(x.type==='subject'?x.name:x.title)==='string');
+    const arr=JSON.parse(await f.text()).filter(x=>x&&/^[a-z0-9]+$/.test(x.id)&&['subject','task','note','event','meta','grade'].includes(x.type)&&typeof(x.type==='subject'?x.name:x.title)==='string');
     arr.forEach(x=>put(x));render(true);say('Restored '+arr.length+' items');
   }catch(err){say('That file is not a planner backup.')}
 };
