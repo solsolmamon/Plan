@@ -89,7 +89,7 @@ ul{list-style:none;padding:0;margin:0}
 .col{display:flex;flex-direction:column;gap:6px;min-width:0;background:var(--bg);border-radius:12px;padding:4px 4px 8px}
 .col h4{margin:0;text-align:center;padding:6px 0;border-radius:9px;background:var(--side);color:var(--onside);font:800 13px var(--head);text-transform:uppercase;letter-spacing:.05em}
 .col.today h4{background:var(--mark);color:var(--onmark)}
-.slot{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;border:1px solid var(--line);border-radius:9px;padding:6px;font-size:11px;line-height:1.35;overflow-wrap:anywhere;font-weight:500}
+.slot{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;background:transparent;border:0;border-radius:9px;padding:6px 2px;font-size:11px;line-height:1.35;overflow-wrap:anywhere;font-weight:500}
 .slot i{font-style:normal;font-weight:700;font-size:12px;background:var(--c);color:var(--t);border-radius:6px;padding:1px 7px;max-width:100%}
 .slot small{font-size:11px;color:var(--mute)}
 .free{text-align:center;color:var(--mute);font-size:12px}
@@ -133,6 +133,13 @@ input:not([type=checkbox]):not([type=range]),select,textarea,.sem input,dialog i
 .gradegrid .grades td.x{width:30px}
 .gradegrid .grades td.x button{padding:4px}
 .gradegrid .panel{padding:10px}
+/* readability over a background picture: text never sits straight on the image */
+.haswall{--mute:var(--ink)}
+.haswall header,.haswall main h2,.haswall .gradecard>h3,.haswall main>.stack>h3,.haswall main>.stack>.empty,.haswall main>.stack>.meta,.haswall .legend,.haswall .cal .dow{background:var(--card);border-radius:8px;padding:5px 10px}
+.haswall main h2,.haswall main>.stack>h3,.haswall main>.stack>.empty,.haswall main>.stack>.meta,.haswall .gradecard>h3{width:fit-content;max-width:100%}
+.haswall .row>h2.grow{flex:0 1 auto;margin-right:auto}
+.haswall .page{font-weight:500}
+.haswall .day.out{opacity:1;font-weight:400}
 .note-body{min-height:336px}
 .notes{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .export{justify-content:flex-start}
@@ -602,6 +609,7 @@ function applyLook(){
   set('--side',a.side);set('--onside',a.side&&textOn(a.side));
   for(const k of ['--acc','--hot','--mark'])set(k,a.accent);
   for(const k of ['--onacc','--onmark'])set(k,a.accent&&textOn(a.accent));
+  $('#shell').classList.toggle('haswall',!!a.image);
   const wall=$('#wall'),key=a.image+a.fade;
   if(key!==shownImage){
     shownImage=key;const veil=`color-mix(in srgb,var(--bg) ${a.fade}%,transparent)`;
